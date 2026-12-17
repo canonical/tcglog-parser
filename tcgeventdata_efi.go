@@ -897,10 +897,18 @@ func decodeEventDataEFIImageLoad(data []byte) (*EFIImageLoadEvent, error) {
 		return nil, ioerr.EOFIsUnexpected(err)
 	}
 
-	lr := io.LimitReader(r, int64(e.LengthOfDevicePath))
-	path, err := efi.ReadDevicePath(lr)
-	if err != nil {
-		return nil, ioerr.EOFIsUnexpected(err)
+	// Some firmware (eg, Dell Precision 5820 Tower, BIOS 2.53.0) measures images with
+	// a LengthOfDevicePath of zero. Represent this as a nil device path.
+	var path efi.DevicePath
+	if e.LengthOfDevicePath > 0 {
+		if e.LengthOfDevicePath > uint64(r.Len()) {
+			return nil, fmt.Errorf("LengthOfDevicePath (%d) exceeds the remaining event data size (%d bytes)", e.LengthOfDevicePath, r.Len())
+		}
+		var err error
+		path, err = efi.ReadDevicePath(io.LimitReader(r, int64(e.LengthOfDevicePath)))
+		if err != nil {
+			return nil, ioerr.EOFIsUnexpected(err)
+		}
 	}
 
 	return &EFIImageLoadEvent{
@@ -933,8 +941,11 @@ func (e *EFIImageLoadEvent) Bytes() ([]byte, error) {
 // Write implements [EventData.Write].
 func (e *EFIImageLoadEvent) Write(w io.Writer) error {
 	dpw := new(bytes.Buffer)
-	if err := e.DevicePath.Write(dpw); err != nil {
-		return xerrors.Errorf("cannot write device path: %w", err)
+	if e.DevicePath != nil {
+		// A nil device path is serialized with a LengthOfDevicePath of zero.
+		if err := e.DevicePath.Write(dpw); err != nil {
+			return xerrors.Errorf("cannot write device path: %w", err)
+		}
 	}
 
 	ev := rawEFIImageLoadEventHdr{

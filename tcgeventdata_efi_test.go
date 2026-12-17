@@ -821,3 +821,30 @@ func (s *tcgeventdataEfiSuite) TestComputeGUIDEventDataDigestSHA256_2(c *C) {
 	digest := ComputeGUIDEventDataDigest(crypto.SHA256, efi.MakeGUID(0xee993080, 0x5197, 0x4d4e, 0xb63c, [...]byte{0xf1, 0xf7, 0x41, 0x3e, 0x33, 0xce}))
 	c.Check(digest, DeepEquals, decodeHexString(c, "9887eee09413e1bac0376540f43816be7e43e719e9a21a907fe2e03c61dd7ce6"))
 }
+
+func (s *tcgeventdataEfiSuite) TestDecodeEventDataEFIImageLoadNoDevicePath(c *C) {
+	// LengthOfDevicePath is zero.
+	srcData := decodeHexString(c, "0010000000000000"+"0020000000000000"+"0000000000000000"+"0000000000000000")
+	event, err := DecodeEventDataEFIImageLoad(srcData)
+	c.Assert(err, IsNil)
+	c.Check(event.LocationInMemory, Equals, efi.PhysicalAddress(0x1000))
+	c.Check(event.LengthInMemory, Equals, uint64(0x2000))
+	c.Check(event.LinkTimeAddress, Equals, uint64(0))
+	c.Check(event.DevicePath, IsNil)
+	c.Check(event.String(), Equals, `UEFI_IMAGE_LOAD_EVENT {
+	ImageLocationInMemory: 0x0000000000001000,
+	ImageLengthInMemory: 8192,
+	ImageLinkTimeAddress: 0x0000000000000000,
+	DevicePath: ,
+}`)
+
+	data, err := event.Bytes()
+	c.Check(err, IsNil)
+	c.Check(data, DeepEquals, srcData)
+}
+
+func (s *tcgeventdataEfiSuite) TestDecodeEventDataEFIImageLoadDevicePathTooLong(c *C) {
+	srcData := decodeHexString(c, "0010000000000000"+"0020000000000000"+"0000000000000000"+"ffffffffffffffff"+"7fff0400")
+	_, err := DecodeEventDataEFIImageLoad(srcData)
+	c.Check(err, ErrorMatches, `LengthOfDevicePath \(18446744073709551615\) exceeds the remaining event data size \(4 bytes\)`)
+}
