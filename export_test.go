@@ -22,5 +22,7 @@ var (
 	DecodeEventDataEFIPlatformFirmwareBlob  = decodeEventDataEFIPlatformFirmwareBlob
 	DecodeEventDataEFIPlatformFirmwareBlob2 = decodeEventDataEFIPlatformFirmwareBlob2
 	DecodeEventDataEFIHandoffTablePointers  = decodeEventDataEFIHandoffTablePointers
+	DecodeEventDataEFIHandoffTablePointers2 = decodeEventDataEFIHandoffTablePointers2
+	DecodeEventDataTaggedEvent              = decodeEventDataTaggedEvent
 	FormatString                            = formatString
 )

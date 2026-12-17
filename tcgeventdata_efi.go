@@ -812,6 +812,18 @@ func decodeEventDataEFIVariable(data []byte) (*EFIVariableData, error) {
 		return nil, ioerr.EOFIsUnexpected(err)
 	}
 
+	// Check the lengths against the remaining data before allocating anything.
+	// Some firmware logs events that aren't really UEFI_VARIABLE_DATA
+	// structures, and these must result in an error rather than a panic.
+	remaining := uint64(r.Len())
+	if unicodeNameLength > remaining/2 {
+		return nil, fmt.Errorf("UnicodeNameLength (%d) exceeds the remaining event data size (%d bytes)", unicodeNameLength, remaining)
+	}
+	remaining -= unicodeNameLength * 2
+	if variableDataLength > remaining {
+		return nil, fmt.Errorf("VariableDataLength (%d) exceeds the remaining event data size (%d bytes)", variableDataLength, remaining)
+	}
+
 	ucs2Name := make([]uint16, unicodeNameLength)
 	if err := binary.Read(r, binary.LittleEndian, &ucs2Name); err != nil {
 		return nil, ioerr.EOFIsUnexpected(err)
@@ -1119,6 +1131,11 @@ func decodeEventDataEFIHandoffTablePointers(data []byte) (out *EFIHandoffTablePo
 		return nil, ioerr.EOFIsUnexpected(err)
 	}
 
+	// Each entry is a GUID followed by a pointer. Check NumberOfTables against
+	// the remaining data before using it for an allocation.
+	if nTables > uint64(r.Len())/uint64(16+ptrSize()) {
+		return nil, fmt.Errorf("NumberOfTables (%d) exceeds the remaining event data size (%d bytes)", nTables, r.Len())
+	}
 	out.TableEntries = make([]EFIConfigurationTable, 0, nTables)
 
 	for i := uint64(0); i < nTables; i++ {
@@ -1213,6 +1230,11 @@ func decodeEventDataEFIHandoffTablePointers2(data []byte) (out *EFIHandoffTableP
 	var nTables uint64
 	if err := binary.Read(r, binary.LittleEndian, &nTables); err != nil {
 		return nil, ioerr.EOFIsUnexpected(err)
+	}
+	// Each entry is a GUID followed by a pointer. Check NumberOfTables against
+	// the remaining data before using it for an allocation.
+	if nTables > uint64(r.Len())/uint64(16+ptrSize()) {
+		return nil, fmt.Errorf("NumberOfTables (%d) exceeds the remaining event data size (%d bytes)", nTables, r.Len())
 	}
 	out.TableEntries = make([]EFIConfigurationTable, 0, nTables)
 

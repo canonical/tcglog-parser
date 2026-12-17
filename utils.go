@@ -110,6 +110,15 @@ func readLengthPrefixed[T constraints.Unsigned, V any](r io.Reader) ([]V, error)
 		return nil, err
 	}
 
+	// If the reader knows how much data it has left, make sure there is enough
+	// before allocating.
+	if lr, ok := r.(interface{ Len() int }); ok {
+		var v V
+		if sz := uint64(binary.Size(v)); sz > 0 && uint64(n) > uint64(lr.Len())/sz {
+			return nil, io.ErrUnexpectedEOF
+		}
+	}
+
 	data := make([]V, n)
 	if err := binary.Read(r, binary.LittleEndian, &data); err != nil {
 		return nil, err
